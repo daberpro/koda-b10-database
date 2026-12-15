@@ -136,3 +136,126 @@ Ref: "notifications"."report_id" ?> "reports"."id"
 
 ```
 
+# mermaid
+```mermaid
+
+
+erDiagram
+    users {
+        uuid id PK
+        varchar fullname
+        varchar email UK
+        varchar phone
+        char nik UK
+        varchar password
+        text avatar
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    user_settings {
+        uuid id PK
+        uuid user_id FK, UK
+        bool email_dispatch
+        bool sms_dispatch
+        bool weekly_subscription
+    }
+
+    reports {
+        varchar id PK
+        varchar title
+        text details
+        bool is_anon
+        varchar district
+        text street
+        varchar coordinate
+        bool email_alert
+        bool sms_alert
+        report_resolution resolution_pipeline
+        report_status report_status
+        timestamp created_at
+        timestamp updated_at
+        uuid category_id FK
+        uuid user_id FK
+        uuid officer_id FK
+    }
+
+    report_upvote {
+        varchar report_id PK, FK
+        uuid user_id PK, FK
+    }
+
+    evidences {
+        uuid id PK
+        varchar filename
+        varchar mime_type
+        int size
+        varchar report_id FK
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    categories {
+        uuid id PK
+        varchar name
+        uuid agency_id FK
+        int sla
+        categories_icon icon
+        varchar label
+        text hint
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    agencies {
+        uuid id PK
+        varchar name
+        text jurisdiction
+        varchar hotline
+        varchar email
+        varchar address
+        numeric avg
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    officers {
+        uuid id PK
+        uuid user_id FK, UK
+        uuid agency_id FK
+        varchar badge_id UK
+    }
+
+    notifications {
+        uuid id PK
+        bool is_read
+        varchar report_id FK
+        uuid user_id FK
+    }
+
+    action_history {
+        uuid id PK
+        text report_details
+        varchar report_id FK
+    }
+
+    users ||--o| user_settings : has
+    users ||--o| officers : assigned
+    agencies ||--o{ officers : employs
+    agencies ||--o{ categories : manages
+
+    users ||--o{ reports : submits
+    officers |o--o{ reports : handles
+    categories ||--o{ reports : categorizes
+
+    reports ||--o{ evidences : contains
+    reports ||--o{ report_upvote : receives
+    users ||--o{ report_upvote : votes
+
+    users ||--o{ notifications : receives
+    reports ||--o{ notifications : triggers
+
+    reports ||--o{ action_history : tracks
+
+
+```
