@@ -16,7 +16,8 @@ TABLE users {
 ENUM user_role {
     admin,
     citizen,
-    officer
+    officer,
+    head_officer
 }
 
 TABLE user_settings {
@@ -257,7 +258,7 @@ erDiagram
     sessions {
         uuid id PK
         uuid user_id "NOT NULL, UNIQUE"
-        varchar token "UNIQUE"
+        varchar token
         timestamp create_at
         timestamp expired_date 
     }

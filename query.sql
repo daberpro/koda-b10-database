@@ -1,144 +1,3 @@
-CREATE DATABASE wargarepot;
-
--- enum
-
-CREATE TYPE user_role AS ENUM (
-    'admin',
-    'citizen',
-    'officer',
-    'head_officer'
-)
-
-CREATE TYPE report_status AS ENUM (
-    'submitted',
-    'received',
-    'in_review',
-    'assigned',
-    'awaiting',
-    'resolved',
-    'closed'
-);
-
-CREATE TYPE report_resolution AS ENUM (
-    'submitted',
-    'verified',
-    'dispatched',
-    'fixed'
-);
-
-CREATE TYPE categories_icon AS ENUM (
-    'general',
-    'water'
-);
-
-CREATE TABLE users (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    fullname VARCHAR(100) NOT NULL,
-    email VARCHAR(100) UNIQUE NOT NULL,
-    phone VARCHAR(13),
-    nik CHAR(16) UNIQUE,
-    password VARCHAR(200) NOT NULL,
-    avatar TEXT,
-    role user_role DEFAULT 'citizen',
-    created_at TIMESTAMP DEFAULT NOW(),
-    updated_at TIMESTAMP
-);
-
-CREATE TABLE agencies (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    name VARCHAR(100) NOT NULL,
-    jurisdiction TEXT,
-    hotline VARCHAR(13) NOT NULL,
-    email VARCHAR(100) NOT NULL,
-    address VARCHAR(255),
-    avg NUMERIC, -- average responses
-    created_at TIMESTAMP DEFAULT NOW(),
-    updated_at TIMESTAMP
-);
-
-CREATE TABLE user_settings (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID UNIQUE REFERENCES users(id),
-    email_dispatch BOOLEAN DEFAULT FALSE,
-    sms_dispatch BOOLEAN DEFAULT FALSE,
-    weekly_subscription BOOLEAN DEFAULT FALSE
-);
-
-CREATE TABLE officers (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID UNIQUE REFERENCES users(id),
-    agency_id UUID NOT NULL REFERENCES agencies(id),
-    badge_id VARCHAR(11) UNIQUE NOT NULL
-);
-
-CREATE TABLE categories (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    name VARCHAR(100) NOT NULL,
-    agency_id UUID NOT NULL REFERENCES agencies(id),
-    sla INTEGER NOT NULL,
-    icon categories_icon,
-    label VARCHAR(100) NOT NULL,
-    hint TEXT,
-    created_at TIMESTAMP DEFAULT NOW(),
-    updated_at TIMESTAMP
-);
-
-CREATE TABLE reports (
-    id VARCHAR(13) PRIMARY KEY,
-    title VARCHAR(255) NOT NULL,
-    details TEXT NOT NULL,
-    is_anon BOOLEAN DEFAULT FALSE,
-    district VARCHAR(100) NOT NULL,
-    street TEXT NOT NULL,
-    coordinate VARCHAR(100) NOT NULL,
-    email_alert BOOLEAN DEFAULT FALSE,
-    sms_alert BOOLEAN DEFAULT FALSE,
-    resolution_pipeline report_resolution DEFAULT 'submitted',
-    report_status report_status DEFAULT 'submitted',
-    created_at TIMESTAMP DEFAULT NOW(),
-    updated_at TIMESTAMP,
-    category_id UUID REFERENCES categories(id),
-    user_id UUID REFERENCES users(id),
-    officer_id UUID REFERENCES officers(id)
-);
-
-CREATE TABLE report_upvote (
-    report_id VARCHAR(13) NOT NULL REFERENCES reports(id),
-    user_id UUID NOT NULL REFERENCES users(id),
-    PRIMARY KEY (report_id, user_id)
-);
-
-CREATE TABLE evidences (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    filename VARCHAR(255) NOT NULL,
-    mime_type VARCHAR(100) NOT NULL,
-    size INTEGER NOT NULL,
-    report_id VARCHAR(13) NOT NULL REFERENCES reports(id),
-    created_at TIMESTAMP DEFAULT NOW(),
-    updated_at TIMESTAMP
-);
-
-CREATE TABLE notifications (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    is_read BOOLEAN DEFAULT FALSE,
-    report_id VARCHAR(13) NOT NULL REFERENCES reports(id),
-    user_id UUID NOT NULL REFERENCES users(id)
-);
-
-CREATE TABLE action_history (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    report_details TEXT NOT NULL,
-    report_id VARCHAR(13) NOT NULL REFERENCES reports(id)
-);
-
-CREATE TABLE sessions (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID REFERENCES users(id) UNIQUE,
-    token VARCHAR(255) UNIQUE,
-    created_at TIMESTAMP DEFAULT NOW(),
-    expired_at TIMESTAMP
-);
-
 -- Register
 INSERT INTO users (
     fullname, 
@@ -147,8 +6,7 @@ INSERT INTO users (
     nik, 
     password, 
     avatar, 
-    created_at, 
-    updated_at
+    created_at
 )
 VALUES
 (
@@ -158,7 +16,6 @@ VALUES
     '1234567891234567', 
     'RAHASIA DEH POKOKNYA', 
     '/images/avatar/user1.jpg', 
-    NOW(), 
     NOW()
 );
 
@@ -166,6 +23,7 @@ INSERT INTO sessions (user_id)
 VALUES
 ('dee16fdc-ec4f-4a94-8e48-fc1597a7b12f'); 
 
+table users;
 table sessions;
 
 -- Login
@@ -173,16 +31,14 @@ table sessions;
 UPDATE sessions 
 SET 
 token = 'token123',
+created_at = NOW(),
 expired_at = NOW() + INTERVAL '1 DAY' 
-FROM  
-    (
-        SELECT id
-        FROM users 
-        WHERE id = 'dee16fdc-ec4f-4a94-8e48-fc1597a7b12f'
-        AND password = 'RAHASIA DEH POKOKNYA'
-    ) u
-WHERE u.id IS NOT NULL
-RETURNING u.id;
+FROM users u
+WHERE sessions.user_id = u.id
+AND u.password = 'RAHASIA DEH POKOKNYA'
+AND u.email = 'jason@wargarepot.go.id';
+
+table sessions;
 
 -- Get recent community report 
 SELECT 
@@ -201,7 +57,7 @@ SELECT
 FROM reports
 WHERE created_at >= NOW() - INTERVAL '1 DAY';
 
--- Get recent community report search by title, category, 
+-- Get recent community report with search, filter, and pagination
 WITH evidence AS (
     SELECT COUNT(e.id) AS "total_evidences", report_id
     FROM evidences e
@@ -221,13 +77,14 @@ SELECT
     r.report_status,
     r.created_at
 FROM reports r
-JOIN evidence e ON e.report_id = r.id
 WHERE 
     lower(r.title) LIKE '%<substring>%'
     AND
     r.category_id = '<uuid>'
     AND
-    e.total_evidences >= 0
+    (
+        SELECT COUNT(*) AS FROM evidences e WHERE r.id = e.report_id GROUP BY e.id 
+    ) >= 0
     AND
     r.report_status = '<status>'
 LIMIT 10 OFFSET 0;
@@ -251,15 +108,41 @@ WHERE id = '<report id>';
 
 -- Get report categories
 SELECT * 
-FROM categories;
+FROM categories
+LIMIT 10 OFFSET 0;
 
 -- Create report
+INSERT INTO reports (
+    id,
+    title, 
+    details,
+    is_anon,
+    district,
+    street,
+    coordinate,
+    user_id,
+    category_id
+)
+VALUES (
+    'CMP-2027-0001',
+    'Digimon liar menerkam warga',
+    'terlihat digimon di perumahan warga dan menerkam anak - anak',
+    TRUE,
+    'Ngawi',
+    'Jl. ambaria',
+    '7°2413.68"S, 111°2645.96"E',
+    'dee16fdc-ec4f-4a94-8e48-fc1597a7b12f',
+    'd84b0908-3a7c-4c82-b602-ca7cb856e5b3'
+);
+
+table reports;
 
 -- Get user notifications
 SELECT n.is_read, r.id, r.report_status, r.updated_at
 FROM notifications n
 JOIN reports r ON r.id = n.report_id
-WHERE user_id = '<user id>';
+WHERE user_id = '<user id>'
+LIMIT 10 OFFSET 0;
 
 -- Get user reports
 SELECT 
@@ -312,23 +195,40 @@ WHERE
 
 -- Get escalation desk report
 SELECT 
-    id,
-    title, 
-    details,
-    is_anon,
-    district,
-    street,
-    coordinate,
-    email_alert,
-    sms_alert,
-    resolution_pipeline,
-    report_status,
-    created_at
-FROM reports
+    r.id,
+    r.title, 
+    r.details,
+    r.is_anon,
+    r.district,
+    r.street,
+    r.coordinate,
+    r.email_alert,
+    r.sms_alert,
+    r.resolution_pipeline,
+    r.report_status,
+    r.created_at,
+    r.category_id,
+    c.agency_id,
+    a.name AS "agency_name",
+    c.name AS "category_name",
+    COALESCE(e.total_evidences,0) AS "total_evidences"
+FROM reports r
+JOIN categories c ON r.category_id = c.id
+JOIN agencies a ON a.id = c.agency_id
+LEFT JOIN (
+        SELECT 
+            COUNT(*) AS "total_evidences", 
+            ev.report_id 
+        FROM 
+            evidences ev
+        GROUP BY 
+            ev.report_id
+    ) e ON e.report_id = r.id
 LIMIT 10 OFFSET 0;
 
 -- Update report information
-
+UPDATE reports SET officer_id = '<assigned officer id>'
+WHERE id = '<report id>';
 
 -- Get sla benchmark
 WITH category_reports AS (
@@ -343,8 +243,26 @@ JOIN category_reports cr ON c.id = cr.category_id
 LIMIT 10 OFFSET 0;
 
 -- Create report category
+INSERT INTO categories (name, agency_id, sla, label, hint)
+VALUES 
+    (
+        'Digimon Controling',
+        '1ba51929-da54-4bed-b707-bf11559682fc',
+        48,
+        'Wild Animal Control',
+        'Wild animal inside a residents'
+    );
+table categories;
 
 -- Edit report category
+UPDATE categories SET 
+    name = COALESCE('<new name>',name), 
+    agency_id = COALESCE('<new agency id>',agency_id), 
+    sla = COALESCE('<new sla>',sla), 
+    label = COALESCE('<new label>',label), 
+    hint = COALESCE('<new label>',hint)
+WHERE id = '<category id>';
+ 
 
 -- Get agencies
 SELECT 
@@ -359,7 +277,27 @@ FROM agencies
 LIMIT 10 OFFSET 0;
 
 -- Create agencies
+INSERT INTO agencies (name, jurisdiction, hotline, email, address, avg)
+VALUES
+    (
+        'Badan Pengurus Digimon (Digimon Control)',
+        'penangkapan dan pengelolaan digimon', 
+        '+6828888', 
+        'badanpengurusdigimon@fans.id',
+        'Jl. Cempak-a', 
+        2.1
+    );
+table agencies;
+
 -- Edit agencies
+UPDATE agencies SET 
+    name = COALESCE('<new name>',name), 
+    jurisdiction = COALESCE('<new jurisdiction>',jurisdiction), 
+    hotline = COALESCE('<new hotline>',hotline), 
+    email = COALESCE('<new email>', email), 
+    address = COALESCE('<new address>', address) ,
+    avg = COALESCE('<new average response>', avg)
+WHERE id = '<agency id>';
 
 -- Get officer account
 SELECT 
@@ -376,6 +314,43 @@ JOIN agencies a ON a.id = o.agency_id
 WHERE u.role = 'officer';
 
 -- Create officer account
+INSERT INTO users (
+    fullname, 
+    email, 
+    phone, 
+    nik, 
+    password, 
+    avatar,
+    role,
+    created_at
+)
+VALUES
+(
+    'FUAD', 
+    'fuad@ngawi.go.id', 
+    '082154733569', 
+    '1234567891234568', 
+    'RAHASIA DEH POKOKNYA', 
+    '/images/avatar/user2.jpg',
+    'officer', 
+    NOW()
+);
+
+INSERT INTO sessions (user_id) 
+VALUES
+('7b64232b-6b19-4998-8571-107f3919a02e'); 
+
+INSERT INTO officers (user_id, agency_id, badge_id)
+VALUES 
+    (
+        '7b64232b-6b19-4998-8571-107f3919a02e', 
+        '1ba51929-da54-4bed-b707-bf11559682fc',
+        'WR-OFF-174'
+    );
+
+table users;
+table sessions;
+table officers;
 
 -- Get officer queue report
 SELECT 
@@ -393,7 +368,8 @@ SELECT
     created_at
 FROM reports 
 WHERE officer_id IS NULL
-AND officer_id = '<head officer id>';
+AND officer_id = '<head officer id>'
+LIMIT 10 OFFSET 0;
 
 SELECT 
     id,
@@ -410,4 +386,5 @@ SELECT
     created_at
 FROM reports 
 WHERE officer_id IS NOT NULL
-AND officer_id = '<officer id>';
+AND officer_id = '<officer id>'
+LIMIT 10 OFFSET 0;
