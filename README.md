@@ -8,8 +8,15 @@ TABLE users {
   nik char(16) unique
   password varchar(200)
   avatar text
+  role user_role
   created_at timestamp
   updated_at timestamp
+}
+
+ENUM user_role {
+    admin,
+    citizen,
+    officer
 }
 
 TABLE user_settings {
@@ -39,7 +46,7 @@ TABLE reports {
   officer_id uuid //FK
 }
 
-TABLE report_upvote {
+TABLE report_upvotes {
   report_id varchar(13) [not null] //FK
   user_id uuid [not null] //FK
   PRIMARY KEY(report_id, user_id)
@@ -55,7 +62,7 @@ ENUM report_status {
   closed
 }
 
-ENUM report_resolution {
+ENUM report_resolutions {
   submitted
   verified
   dispatched
@@ -115,24 +122,31 @@ TABLE notifications {
   user_id uuid [not null] //FK
 }
 
-TABLE action_history {
+TABLE action_histories {
   id uuid PK
   report_details text 
   report_id varchar(13) [not null] //FK
 }
 
-
+TABLE sessions {
+  id uuid PK
+  user_id uuid [not null, unique]
+  token varchar(255) unique
+  create_at timestamp
+  expired_date timestamp
+}
 
 Ref: "user_settings"."user_id" - "users"."id"
 Ref: "notifications"."user_id" ?> "users"."id"
-Ref: "action_history"."report_id" ?> "reports"."id"
-Ref: "report_upvote"."report_id" ?> "reports"."id"
-Ref: "report_upvote"."user_id" ?> "users"."id"
+Ref: "action_histories"."report_id" ?> "reports"."id"
+Ref: "report_upvotes"."report_id" ?> "reports"."id"
+Ref: "report_upvotes"."user_id" ?> "users"."id"
 Ref: "officers"."user_id" - "users"."id"
 Ref: "officers"."agency_id" ?> "agencies"."id"
 Ref: "evidences"."report_id" ?> "reports"."id"
 Ref: "categories"."agency_id" ?> "agencies"."id"
 Ref: "notifications"."report_id" ?> "reports"."id"
+Ref: "sessions"."user_id" - "users"."id"
 
 ```
 
@@ -149,6 +163,7 @@ erDiagram
         char nik UK
         varchar password
         text avatar
+        role user_role
         timestamp created_at
         timestamp updated_at
     }
@@ -180,7 +195,7 @@ erDiagram
         uuid officer_id FK
     }
 
-    report_upvote {
+    report_upvotes {
         varchar report_id PK, FK
         uuid user_id PK, FK
     }
@@ -233,10 +248,18 @@ erDiagram
         uuid user_id FK
     }
 
-    action_history {
+    action_histories {
         uuid id PK
         text report_details
         varchar report_id FK
+    }
+
+    sessions {
+        uuid id PK
+        uuid user_id "NOT NULL, UNIQUE"
+        varchar token "UNIQUE"
+        timestamp create_at
+        timestamp expired_date 
     }
 
     users ||--o| user_settings : has
@@ -249,13 +272,14 @@ erDiagram
     categories ||--o{ reports : categorizes
 
     reports ||--o{ evidences : contains
-    reports ||--o{ report_upvote : receives
-    users ||--o{ report_upvote : votes
+    reports ||--o{ report_upvotes : receives
+    users ||--o{ report_upvotes : votes
 
     users ||--o{ notifications : receives
     reports ||--o{ notifications : triggers
 
-    reports ||--o{ action_history : tracks
+    reports ||--o{ action_histories : tracks
+    sessions ||--|| users : logged
 
 
 ```
