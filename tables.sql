@@ -66,7 +66,7 @@ CREATE TABLE reports (
     updated_at TIMESTAMP,
     category_id UUID NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    officer_id UUID NOT NULL REFERENCES officers(id) ON DELETE CASCADE
+    officer_id UUID REFERENCES officers(id)
 );
 
 CREATE TABLE report_upvote (
