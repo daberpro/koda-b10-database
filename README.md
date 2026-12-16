@@ -164,7 +164,7 @@ erDiagram
         char nik UK
         varchar password
         text avatar
-        role user_role
+        user_role role
         timestamp created_at
         timestamp updated_at
     }
@@ -240,26 +240,32 @@ erDiagram
         uuid user_id FK, UK
         uuid agency_id FK
         varchar badge_id UK
+        officer_level level "head,member"
     }
 
     notifications {
         uuid id PK
-        bool is_read
         varchar report_id FK
-        uuid user_id FK
+        varchar user_id FK
+        varchar title
+        notification_category category "status, replied"
+        timestamp created_at
+        timestamp read_at
+        varchar content
     }
 
     action_histories {
         uuid id PK
         text report_details
         varchar report_id FK
+        timestamp created_at
     }
 
     sessions {
         uuid id PK
         uuid user_id "NOT NULL, UNIQUE"
         varchar token
-        timestamp create_at
+        timestamp created_at
         timestamp expired_date 
     }
 
@@ -276,8 +282,8 @@ erDiagram
     reports ||--o{ report_upvotes : receives
     users ||--o{ report_upvotes : votes
 
-    users ||--o{ notifications : receives
     reports ||--o{ notifications : triggers
+    users ||--o{ notifications : "received"
 
     reports ||--o{ action_histories : tracks
     sessions ||--|| users : logged
