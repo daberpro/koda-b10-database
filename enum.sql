@@ -1,11 +1,17 @@
-CREATE TYPE user_role AS ENUM (
+-- ENUM TYPES
+
+CREATE TYPE user_role_enum AS ENUM (
     'admin',
     'citizen',
-    'officer',
-    'head_officer'
+    'officer'
 );
 
-CREATE TYPE report_status AS ENUM (
+CREATE TYPE officer_division_enum AS ENUM (
+    'lead',
+    'member'
+);
+
+CREATE TYPE report_status_enum AS ENUM (
     'submitted',
     'received',
     'in_review',
@@ -15,14 +21,13 @@ CREATE TYPE report_status AS ENUM (
     'closed'
 );
 
-CREATE TYPE report_resolution AS ENUM (
-    'submitted',
-    'verified',
-    'dispatched',
-    'fixed'
+CREATE TYPE priority_enum AS ENUM (
+    'high',
+    'medium',
+    'low'
 );
 
-CREATE TYPE categories_icon AS ENUM (
-    'general',
-    'water'
+CREATE TYPE notification_category_enum AS ENUM (
+    'status',
+    'replied'
 );

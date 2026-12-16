@@ -1,107 +1,156 @@
-CREATE TABLE users (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    fullname VARCHAR(100) NOT NULL,
-    email VARCHAR(100) UNIQUE NOT NULL,
-    phone VARCHAR(13),
-    nik CHAR(16) UNIQUE,
-    password VARCHAR(200) NOT NULL,
-    avatar TEXT,
-    role user_role DEFAULT 'citizen',
+-- ACCOUNTS
+
+CREATE TABLE accounts (
+    id UUID DEFAULT gen_random_uuid(),
+    email VARCHAR(255) NOT NULL UNIQUE,
+    password VARCHAR(255) NOT NULL,
+    role user_role_enum DEFAULT 'citizen',
     created_at TIMESTAMP DEFAULT NOW(),
-    updated_at TIMESTAMP
+    PRIMARY KEY(id)
 );
+
+-- AGENCIES
 
 CREATE TABLE agencies (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    name VARCHAR(100) NOT NULL,
-    jurisdiction TEXT,
-    hotline VARCHAR(13) NOT NULL,
-    email VARCHAR(100) NOT NULL,
-    address VARCHAR(255),
-    avg NUMERIC NOT NULL CHECK(avg > 0), -- average responses
+    id UUID DEFAULT gen_random_uuid(),
+    name VARCHAR(255) NOT NULL,
+    jurisdiction TEXT NOT NULL,
+    hotline VARCHAR(200) NOT NULL,
+    email VARCHAR(200) NOT NULL,
+    address VARCHAR(255) NOT NULL,
+    avg_response_time FLOAT NOT NULL CHECK(avg_response_time > 0),
     created_at TIMESTAMP DEFAULT NOW(),
-    updated_at TIMESTAMP
+    updated_at TIMESTAMP,
+    PRIMARY KEY(id)
 );
 
-CREATE TABLE user_settings (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID UNIQUE REFERENCES users(id) NOT NULL ON DELETE CASCADE,
-    email_dispatch BOOLEAN DEFAULT FALSE,
-    sms_dispatch BOOLEAN DEFAULT FALSE,
-    weekly_subscription BOOLEAN DEFAULT FALSE
-);
+-- OFFICERS
 
 CREATE TABLE officers (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID UNIQUE REFERENCES users(id) NOT NULL ON DELETE CASCADE,
-    agency_id UUID NOT NULL REFERENCES agencies(id) ON DELETE CASCADE,
-    badge_id VARCHAR(11) UNIQUE NOT NULL
+    id UUID DEFAULT gen_random_uuid(),
+    account_id UUID NOT NULL UNIQUE REFERENCES accounts(id),
+    fullname VARCHAR(255),
+    agency_id UUID NOT NULL REFERENCES agencies(id),
+    badge_number VARCHAR(11) NOT NULL UNIQUE,
+    division officer_division_enum DEFAULT 'member',
+    PRIMARY KEY(id),
+    UNIQUE(agency_id, badge_number)
 );
+
+-- USERS
+
+CREATE TABLE users (
+    id UUID DEFAULT gen_random_uuid(),
+    account_id UUID NOT NULL UNIQUE REFERENCES accounts(id),
+    fullname VARCHAR(255),
+    phone VARCHAR(16) NOT NULL,
+    nik VARCHAR(16) NOT NULL UNIQUE,
+    avatar TEXT,
+    email_dispatch BOOLEAN DEFAULT FALSE,
+    sms_dispatch BOOLEAN DEFAULT FALSE,
+    weekly_subscription BOOLEAN DEFAULT FALSE,
+    updated_at TIMESTAMP,
+    PRIMARY KEY(id)
+);
+
+-- ADMINS
+
+CREATE TABLE admins (
+    id UUID DEFAULT gen_random_uuid(),
+    account_id UUID NOT NULL UNIQUE REFERENCES accounts(id),
+    fullname VARCHAR(255),
+    PRIMARY KEY(id)
+);
+
+-- CATEGORIES
 
 CREATE TABLE categories (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    name VARCHAR(100) NOT NULL,
-    agency_id UUID NOT NULL REFERENCES agencies(id) ON DELETE CASCADE,
+    id UUID DEFAULT gen_random_uuid(),
+    name VARCHAR(255) NOT NULL,
+    agency_id UUID NOT NULL REFERENCES agencies(id),
     sla INTEGER NOT NULL CHECK(sla > 0),
-    icon categories_icon DEFAULT 'general',
-    label VARCHAR(100) NOT NULL,
+    label VARCHAR(255) NOT NULL,
     hint TEXT,
     created_at TIMESTAMP DEFAULT NOW(),
-    updated_at TIMESTAMP
+    updated_at TIMESTAMP,
+    PRIMARY KEY(id)
 );
 
+-- REPORTS
+
 CREATE TABLE reports (
-    id VARCHAR(13) PRIMARY KEY,
+    id VARCHAR(13),
     title VARCHAR(255) NOT NULL,
     details TEXT NOT NULL,
     is_anon BOOLEAN DEFAULT FALSE,
-    district VARCHAR(100) NOT NULL,
+    district VARCHAR(255),
     street TEXT NOT NULL,
-    coordinate VARCHAR(100) NOT NULL,
+    coordinate POINT NOT NULL,
     email_alert BOOLEAN DEFAULT FALSE,
     sms_alert BOOLEAN DEFAULT FALSE,
-    resolution_pipeline report_resolution DEFAULT 'submitted',
-    report_status report_status DEFAULT 'submitted',
+    report_status report_status_enum DEFAULT 'submitted',
     created_at TIMESTAMP DEFAULT NOW(),
     updated_at TIMESTAMP,
-    category_id UUID NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    officer_id UUID REFERENCES officers(id)
+    category_id UUID NOT NULL REFERENCES categories(id),
+    user_id UUID NOT NULL REFERENCES users(id),
+    officer_id UUID REFERENCES officers(id),
+    priority priority_enum DEFAULT 'medium',
+    PRIMARY KEY(id)
 );
 
-CREATE TABLE report_upvote (
-    report_id VARCHAR(13) NOT NULL REFERENCES reports(id) ON DELETE CASCADE,
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    PRIMARY KEY (report_id, user_id)
+-- REPORT UPVOTES
+
+CREATE TABLE report_upvotes (
+    report_id VARCHAR(13) NOT NULL REFERENCES reports(id),
+    user_id UUID NOT NULL REFERENCES users(id),
+    PRIMARY KEY(report_id, user_id)
 );
+
+-- EVIDENCES
 
 CREATE TABLE evidences (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id UUID DEFAULT gen_random_uuid(),
     filename VARCHAR(255) NOT NULL,
-    mime_type VARCHAR(100) NOT NULL,
-    size INTEGER NOT NULL,
-    report_id VARCHAR(13) NOT NULL REFERENCES reports(id) ON DELETE CASCADE,
+    file_type VARCHAR(50) NOT NULL,
+    size INT NOT NULL,
+    report_id VARCHAR(13) NOT NULL REFERENCES reports(id),
     created_at TIMESTAMP DEFAULT NOW(),
-    updated_at TIMESTAMP
+    updated_at TIMESTAMP,
+    PRIMARY KEY(id)
 );
+
+-- NOTIFICATIONS
 
 CREATE TABLE notifications (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    is_read BOOLEAN DEFAULT FALSE,
-    report_id VARCHAR(13) NOT NULL REFERENCES reports(id) ON DELETE CASCADE,
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE
+    id UUID DEFAULT gen_random_uuid(),
+    report_id VARCHAR(13) NOT NULL REFERENCES reports(id),
+    user_id UUID NOT NULL REFERENCES users(id),
+    title VARCHAR(200) NOT NULL,
+    category notification_category_enum,
+    created_at TIMESTAMP DEFAULT NOW(),
+    read_at TIMESTAMP,
+    content TEXT NOT NULL,
+    PRIMARY KEY(id)
 );
 
-CREATE TABLE action_history (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    report_details TEXT NOT NULL,
-    report_id VARCHAR(13) NOT NULL REFERENCES reports(id) ON DELETE CASCADE
+-- ACTION HISTORIES
+
+CREATE TABLE action_histories (
+    id UUID DEFAULT gen_random_uuid(),
+    action_description TEXT NOT NULL,
+    report_id VARCHAR(13) NOT NULL REFERENCES reports(id),
+    created_at TIMESTAMP DEFAULT NOW(),
+    account_id UUID NOT NULL REFERENCES accounts(id),
+    PRIMARY KEY(id)
 );
+
+-- SESSIONS
 
 CREATE TABLE sessions (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL REFERENCES users(id) UNIQUE ON DELETE CASCADE,
-    token VARCHAR(255),
+    id UUID DEFAULT gen_random_uuid(),
+    account_id UUID NOT NULL REFERENCES accounts(id),
+    token VARCHAR(255) NOT NULL UNIQUE,
     created_at TIMESTAMP DEFAULT NOW(),
-    expired_at TIMESTAMP
+    expired_at TIMESTAMP,
+    PRIMARY KEY(id)
 );

@@ -1,390 +1,396 @@
--- Register
-INSERT INTO users (
-    fullname, 
-    email, 
-    phone, 
-    nik, 
-    password, 
-    avatar, 
-    created_at
+-- REGISTER CITIZEN
+WITH new_account AS (
+    INSERT INTO accounts (email, password, role)
+    VALUES ($1, $2, 'citizen')
+    RETURNING id
 )
-VALUES
-(
-    'JASON', 
-    'jason@wargarepot.go.id', 
-    '082154733569', 
-    '1234567891234567', 
-    'RAHASIA DEH POKOKNYA', 
-    '/images/avatar/user1.jpg', 
-    NOW()
-);
+INSERT INTO users (account_id, fullname, phone, nik, avatar)
+SELECT id, $3, $4, $5, $6
+FROM new_account
+RETURNING *;
 
-INSERT INTO sessions (user_id) 
-VALUES
-('dee16fdc-ec4f-4a94-8e48-fc1597a7b12f'); 
 
-table users;
-table sessions;
+-- LOGIN
+INSERT INTO sessions (account_id, token, expired_at)
+SELECT id, $3, $4
+FROM accounts
+WHERE email = $1
+  AND password = $2
+RETURNING *;
 
--- Login
 
-UPDATE sessions 
-SET 
-token = 'token123',
-created_at = NOW(),
-expired_at = NOW() + INTERVAL '1 DAY' 
-FROM users u
-WHERE sessions.user_id = u.id
-AND u.password = 'RAHASIA DEH POKOKNYA'
-AND u.email = 'jason@wargarepot.go.id';
-
-table sessions;
-
--- Get recent community report 
-SELECT 
-    id,
-    title, 
-    details,
-    is_anon,
-    district,
-    street,
-    coordinate,
-    email_alert,
-    sms_alert,
-    resolution_pipeline,
-    report_status,
-    created_at
+-- RECENT REPORTS
+SELECT *
 FROM reports
-WHERE created_at >= NOW() - INTERVAL '1 DAY';
+WHERE created_at >= NOW() - INTERVAL '1 DAY'
+ORDER BY created_at DESC;
 
--- Get recent community report with search, filter, and pagination
-WITH evidence AS (
-    SELECT COUNT(e.id) AS "total_evidences", report_id
-    FROM evidences e
-    GROUP BY e.id
+
+-- GET REPORTS
+WITH evidence_count AS (
+    SELECT report_id, COUNT(*) AS total_evidences
+    FROM evidences
+    GROUP BY report_id
 )
-SELECT 
-    r.id,
-    r.title, 
-    r.details,
-    r.is_anon,
-    r.district,
-    r.street,
-    r.coordinate,
-    r.email_alert,
-    r.sms_alert,
-    r.resolution_pipeline,
-    r.report_status,
-    r.created_at
+SELECT
+    r.*,
+    COALESCE(e.total_evidences, 0) AS total_evidences,
+    c.name AS category_name
 FROM reports r
-WHERE 
-    lower(r.title) LIKE '%<substring>%'
-    AND
-    r.category_id = '<uuid>'
-    AND
-    (
-        SELECT COUNT(*) AS FROM evidences e WHERE r.id = e.report_id GROUP BY e.id 
-    ) >= 0
-    AND
-    r.report_status = '<status>'
-LIMIT 10 OFFSET 0;
+JOIN categories c ON c.id = r.category_id
+LEFT JOIN evidence_count e ON e.report_id = r.id
+WHERE
+    ($1 IS NULL OR r.title ILIKE '%' || $1 || '%')
+    AND ($2 IS NULL OR r.category_id = $2)
+    AND ($3 IS NULL OR r.report_status = $3)
+ORDER BY r.created_at DESC
+LIMIT $4 OFFSET $5;
 
--- Get community report by tracking code
-SELECT 
-    id,
-    title, 
-    details,
-    is_anon,
-    district,
-    street,
-    coordinate,
-    email_alert,
-    sms_alert,
-    resolution_pipeline,
-    report_status,
-    created_at
+
+-- GET REPORT BY ID
+SELECT *
 FROM reports
-WHERE id = '<report id>';
+WHERE id = $1;
 
--- Get report categories
-SELECT * 
+
+-- GET CATEGORIES
+SELECT *
 FROM categories
-LIMIT 10 OFFSET 0;
+ORDER BY created_at DESC
+LIMIT $1 OFFSET $2;
 
--- Create report
+
+-- CREATE REPORT
 INSERT INTO reports (
     id,
-    title, 
+    title,
     details,
     is_anon,
     district,
     street,
     coordinate,
-    user_id,
-    category_id
+    email_alert,
+    sms_alert,
+    category_id,
+    user_id
 )
 VALUES (
-    'CMP-2027-0001',
-    'Digimon liar menerkam warga',
-    'terlihat digimon di perumahan warga dan menerkam anak - anak',
-    TRUE,
-    'Ngawi',
-    'Jl. ambaria',
-    '7°2413.68"S, 111°2645.96"E',
-    'dee16fdc-ec4f-4a94-8e48-fc1597a7b12f',
-    'd84b0908-3a7c-4c82-b602-ca7cb856e5b3'
-);
+    $1, $2, $3, $4, $5, $6,
+    POINT($7, $8),
+    $9, $10, $11, $12
+)
+RETURNING *;
 
-table reports;
 
--- Get user notifications
-SELECT n.is_read, r.id, r.report_status, r.updated_at
+-- GET USER NOTIFICATIONS
+SELECT
+    n.*,
+    r.title AS report_title,
+    n.read_at IS NOT NULL AS is_read
 FROM notifications n
 JOIN reports r ON r.id = n.report_id
-WHERE user_id = '<user id>'
-LIMIT 10 OFFSET 0;
+WHERE n.user_id = $1
+ORDER BY n.created_at DESC
+LIMIT $2 OFFSET $3;
 
--- Get user reports
-SELECT 
-    r.id,
-    r.title, 
-    r.details,
-    r.is_anon,
-    r.district,
-    r.street,
-    r.coordinate,
-    r.email_alert,
-    r.sms_alert,
-    r.resolution_pipeline,
-    r.report_status,
-    r.created_at
-FROM reports r
-WHERE r.user_id = '<user id>'
-LIMIT 10 OFFSET 0;
 
--- Get user profile
-SELECT 
-    id,
-    fullname,
-    email,
-    phone,
-    nik,
-    avatar,
-    role,
-    created_at,
-    updated_at
-FROM users
-WHERE id = '<user id>';
+-- GET USER REPORTS
+SELECT *
+FROM reports
+WHERE user_id = $1
+ORDER BY created_at DESC
+LIMIT $2 OFFSET $3;
 
--- Edit user profile
-UPDATE users 
-SET
-    fullname = COALESCE('<input fullname>',fullname),
-    phone = COALESCE('<input phone>',phone),
-    avatar = COALESCE('<input avatar url/path>',avatar),
-    updated_at = NOW()
-WHERE 
-    id = '<user id>';
 
--- Edit user password
+-- GET USER PROFILE
+SELECT
+    u.*,
+    a.email,
+    a.role
+FROM users u
+JOIN accounts a ON a.id = u.account_id
+WHERE u.id = $1;
+
+
+-- UPDATE USER PROFILE
 UPDATE users
-SET 
-    password = '<new encrypt password>'
-WHERE 
-    password = '<old encrypt password>';
+SET
+    fullname = COALESCE($2, fullname),
+    phone = COALESCE($3, phone),
+    avatar = COALESCE($4, avatar),
+    updated_at = NOW()
+WHERE id = $1
+RETURNING *;
 
--- Get escalation desk report
-SELECT 
-    r.id,
-    r.title, 
-    r.details,
-    r.is_anon,
-    r.district,
-    r.street,
-    r.coordinate,
-    r.email_alert,
-    r.sms_alert,
-    r.resolution_pipeline,
-    r.report_status,
-    r.created_at,
-    r.category_id,
-    c.agency_id,
-    a.name AS "agency_name",
-    c.name AS "category_name",
-    COALESCE(e.total_evidences,0) AS "total_evidences"
-FROM reports r
-JOIN categories c ON r.category_id = c.id
-JOIN agencies a ON a.id = c.agency_id
-LEFT JOIN (
-        SELECT 
-            COUNT(*) AS "total_evidences", 
-            ev.report_id 
-        FROM 
-            evidences ev
-        GROUP BY 
-            ev.report_id
-    ) e ON e.report_id = r.id
-LIMIT 10 OFFSET 0;
 
--- Update report information
-UPDATE reports SET officer_id = '<assigned officer id>'
-WHERE id = '<report id>';
+-- UPDATE PASSWORD
+UPDATE accounts
+SET password = $3
+WHERE id = $1
+  AND password = $2
+RETURNING id;
 
--- Get sla benchmark
-WITH category_reports AS (
-    SELECT COUNT(r.category_id) AS "total_report", r.category_id
-    FROM reports r
-    GROUP BY r.category_id
+
+-- GET ESCALATION DESK REPORTS
+WITH evidence_count AS (
+    SELECT report_id, COUNT(*) AS total_evidences
+    FROM evidences
+    GROUP BY report_id
 )
-SELECT c.sla, c.label, a.name, c.sla / 4 AS "escalation_treshold", cr.total_report
+SELECT
+    r.*,
+    c.name AS category_name,
+    c.sla,
+    a.name AS agency_name,
+    COALESCE(e.total_evidences, 0) AS total_evidences
+FROM reports r
+JOIN categories c ON c.id = r.category_id
+JOIN agencies a ON a.id = c.agency_id
+LEFT JOIN evidence_count e ON e.report_id = r.id
+ORDER BY r.created_at DESC
+LIMIT $1 OFFSET $2;
+
+
+-- ASSIGN OFFICER
+UPDATE reports
+SET
+    officer_id = $2,
+    updated_at = NOW()
+WHERE id = $1
+RETURNING *;
+
+
+-- GET SLA BENCHMARK
+SELECT
+    c.id AS category_id,
+    c.name AS category_name,
+    c.sla,
+    c.sla / 4 AS escalation_threshold,
+    COUNT(r.id) AS total_reports
 FROM categories c
-JOIN agencies a ON c.agency_id = a.id
-JOIN category_reports cr ON c.id = cr.category_id
-LIMIT 10 OFFSET 0;
+LEFT JOIN reports r ON r.category_id = c.id
+GROUP BY c.id, c.name, c.sla
+ORDER BY total_reports DESC;
 
--- Create report category
-INSERT INTO categories (name, agency_id, sla, label, hint)
-VALUES 
-    (
-        'Digimon Controling',
-        '1ba51929-da54-4bed-b707-bf11559682fc',
-        48,
-        'Wild Animal Control',
-        'Wild animal inside a residents'
-    );
-table categories;
 
--- Edit report category
-UPDATE categories SET 
-    name = COALESCE('<new name>',name), 
-    agency_id = COALESCE('<new agency id>',agency_id), 
-    sla = COALESCE('<new sla>',sla), 
-    label = COALESCE('<new label>',label), 
-    hint = COALESCE('<new label>',hint)
-WHERE id = '<category id>';
- 
+-- CREATE CATEGORY
+INSERT INTO categories (
+    name,
+    agency_id,
+    sla,
+    label,
+    hint
+)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING *;
 
--- Get agencies
-SELECT 
-    id,
+
+-- UPDATE CATEGORY
+UPDATE categories
+SET
+    name = COALESCE($2, name),
+    agency_id = COALESCE($3, agency_id),
+    sla = COALESCE($4, sla),
+    label = COALESCE($5, label),
+    hint = COALESCE($6, hint),
+    updated_at = NOW()
+WHERE id = $1
+RETURNING *;
+
+
+-- GET AGENCIES
+SELECT *
+FROM agencies
+ORDER BY created_at DESC
+LIMIT $1 OFFSET $2;
+
+
+-- CREATE AGENCY
+INSERT INTO agencies (
     name,
     jurisdiction,
     hotline,
     email,
     address,
-    avg
-FROM agencies
-LIMIT 10 OFFSET 0;
-
--- Create agencies
-INSERT INTO agencies (name, jurisdiction, hotline, email, address, avg)
-VALUES
-    (
-        'Badan Pengurus Digimon (Digimon Control)',
-        'penangkapan dan pengelolaan digimon', 
-        '+6828888', 
-        'badanpengurusdigimon@fans.id',
-        'Jl. Cempak-a', 
-        2.1
-    );
-table agencies;
-
--- Edit agencies
-UPDATE agencies SET 
-    name = COALESCE('<new name>',name), 
-    jurisdiction = COALESCE('<new jurisdiction>',jurisdiction), 
-    hotline = COALESCE('<new hotline>',hotline), 
-    email = COALESCE('<new email>', email), 
-    address = COALESCE('<new address>', address) ,
-    avg = COALESCE('<new average response>', avg)
-WHERE id = '<agency id>';
-
--- Get officer account
-SELECT 
-    u.id,
-    u.fullname,
-    u.email,
-    u.phone,
-    u.created_at,
-    o.badge_id,
-    a.name AS "agency_name"
-FROM officers o
-JOIN users u ON o.user_id = u.id
-JOIN agencies a ON a.id = o.agency_id
-WHERE u.role = 'officer';
-
--- Create officer account
-INSERT INTO users (
-    fullname, 
-    email, 
-    phone, 
-    nik, 
-    password, 
-    avatar,
-    role,
-    created_at
+    avg_response_time
 )
-VALUES
-(
-    'FUAD', 
-    'fuad@ngawi.go.id', 
-    '082154733569', 
-    '1234567891234568', 
-    'RAHASIA DEH POKOKNYA', 
-    '/images/avatar/user2.jpg',
-    'officer', 
-    NOW()
-);
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING *;
 
-INSERT INTO sessions (user_id) 
-VALUES
-('7b64232b-6b19-4998-8571-107f3919a02e'); 
 
-INSERT INTO officers (user_id, agency_id, badge_id)
-VALUES 
-    (
-        '7b64232b-6b19-4998-8571-107f3919a02e', 
-        '1ba51929-da54-4bed-b707-bf11559682fc',
-        'WR-OFF-174'
-    );
+-- UPDATE AGENCY
+UPDATE agencies
+SET
+    name = COALESCE($2, name),
+    jurisdiction = COALESCE($3, jurisdiction),
+    hotline = COALESCE($4, hotline),
+    email = COALESCE($5, email),
+    address = COALESCE($6, address),
+    avg_response_time = COALESCE($7, avg_response_time),
+    updated_at = NOW()
+WHERE id = $1
+RETURNING *;
 
-table users;
-table sessions;
-table officers;
 
--- Get officer queue report
-SELECT 
-    id,
-    title, 
-    details,
-    is_anon,
-    district,
-    street,
-    coordinate,
-    email_alert,
-    sms_alert,
-    resolution_pipeline,
-    report_status,
-    created_at
-FROM reports 
-WHERE officer_id IS NULL
-AND officer_id = '<head officer id>'
-LIMIT 10 OFFSET 0;
+-- GET OFFICER ACCOUNTS
+SELECT
+    o.id,
+    o.account_id,
+    o.fullname,
+    o.badge_number,
+    o.division,
+    o.agency_id,
+    a.email,
+    ac.created_at,
+    ag.name AS agency_name
+FROM officers o
+JOIN accounts a ON a.id = o.account_id
+JOIN agencies ag ON ag.id = o.agency_id
+JOIN accounts ac ON ac.id = o.account_id
+ORDER BY ac.created_at DESC
+LIMIT $1 OFFSET $2;
 
-SELECT 
-    id,
-    title, 
-    details,
-    is_anon,
-    district,
-    street,
-    coordinate,
-    email_alert,
-    sms_alert,
-    resolution_pipeline,
-    report_status,
-    created_at
-FROM reports 
-WHERE officer_id IS NOT NULL
-AND officer_id = '<officer id>'
-LIMIT 10 OFFSET 0;
+
+-- CREATE OFFICER ACCOUNT
+WITH new_account AS (
+    INSERT INTO accounts (email, password, role)
+    VALUES ($1, $2, 'officer')
+    RETURNING id
+)
+INSERT INTO officers (
+    account_id,
+    fullname,
+    agency_id,
+    badge_number,
+    division
+)
+SELECT id, $3, $4, $5, $6
+FROM new_account
+RETURNING *;
+
+
+-- GET LEAD OFFICER QUEUE
+SELECT
+    r.*,
+    c.name AS category_name,
+    a.name AS agency_name
+FROM reports r
+JOIN categories c ON c.id = r.category_id
+JOIN agencies a ON a.id = c.agency_id
+WHERE
+    a.id = $1
+    AND r.officer_id IS NULL
+    AND r.report_status = 'assigned'
+ORDER BY r.created_at ASC
+LIMIT $2 OFFSET $3;
+
+
+-- GET MEMBER ASSIGNED REPORTS
+SELECT
+    r.*,
+    c.name AS category_name
+FROM reports r
+JOIN categories c ON c.id = r.category_id
+WHERE r.officer_id = $1
+ORDER BY r.created_at DESC
+LIMIT $2 OFFSET $3;
+
+
+-- GET OFFICER PROFILE
+SELECT
+    o.*,
+    a.email,
+    a.role,
+    ag.name AS agency_name
+FROM officers o
+JOIN accounts a ON a.id = o.account_id
+JOIN agencies ag ON ag.id = o.agency_id
+WHERE o.id = $1;
+
+
+-- UPDATE OFFICER PROFILE
+UPDATE officers
+SET
+    fullname = COALESCE($2, fullname),
+    agency_id = COALESCE($3, agency_id),
+    badge_number = COALESCE($4, badge_number),
+    division = COALESCE($5, division)
+WHERE id = $1
+RETURNING *;
+
+
+-- UPDATE REPORT STATUS
+UPDATE reports
+SET
+    report_status = $2,
+    updated_at = NOW()
+WHERE id = $1
+RETURNING *;
+
+
+-- CREATE ACTION HISTORY
+INSERT INTO action_histories (
+    action_description,
+    report_id,
+    account_id
+)
+VALUES ($1, $2, $3)
+RETURNING *;
+
+
+-- GET ACTION HISTORIES
+SELECT
+    h.*,
+    a.email,
+    a.role
+FROM action_histories h
+JOIN accounts a ON a.id = h.account_id
+WHERE h.report_id = $1
+ORDER BY h.created_at DESC;
+
+
+-- MARK NOTIFICATION AS READ
+UPDATE notifications
+SET read_at = NOW()
+WHERE id = $1
+  AND user_id = $2
+  AND read_at IS NULL
+RETURNING *;
+
+
+-- LOGOUT
+DELETE FROM sessions
+WHERE token = $1
+RETURNING *;
+
+
+-- GET ACTIVE SESSION
+SELECT *
+FROM sessions
+WHERE token = $1
+  AND (expired_at IS NULL OR expired_at > NOW());
+
+
+-- GET ADMIN ACCOUNTS
+SELECT
+    ad.id,
+    ad.account_id,
+    ad.fullname,
+    a.email,
+    a.created_at
+FROM admins ad
+JOIN accounts a ON a.id = ad.account_id
+ORDER BY a.created_at DESC
+LIMIT $1 OFFSET $2;
+
+
+-- CREATE ADMIN ACCOUNT
+WITH new_account AS (
+    INSERT INTO accounts (email, password, role)
+    VALUES ($1, $2, 'admin')
+    RETURNING id
+)
+INSERT INTO admins (account_id, fullname)
+SELECT id, $3
+FROM new_account
+RETURNING *;
